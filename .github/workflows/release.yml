@@ -68,8 +68,27 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
+      - name: Install uv and packman
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          uv tool install "git+https://${{ secrets.GH_PAT }}@github.com/kzagar/packman.git"
+
       - name: Build binary
         run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Build DEB package
+        if: matrix.os == 'ubuntu-latest'
+        run: packman build --force
+
+      - name: Upload DEB package
+        if: matrix.os == 'ubuntu-latest'
+        uses: actions/upload-artifact@v5
+        with:
+          name: reqtrace-packages
+          path: build/*
 
       - name: Prepare assets (Linux)
         if: matrix.os == 'ubuntu-latest'
@@ -112,4 +131,22 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: true
+
+  deploy:
+    name: Deploy DEB to aesir.hopto.org
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: write
+    steps:
+      - name: Release and Deploy
+        uses: kzagar/packman/.github/actions/release-deploy-packages@main
+        with:
+          package_artifact_name: reqtrace-packages
+          deploy_host: ${{ vars.DEPLOY_HOST }}
+          deploy_port: ${{ vars.DEPLOY_PORT }}
+          deploy_user: ${{ vars.DEPLOY_USER }}
+          deploy_prefix: ${{ vars.DEPLOY_PREFIX }}
+          ssh_private_key: ${{ secrets.SSH_PRIVATE_KEY }}
 

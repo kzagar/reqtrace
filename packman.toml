@@ -1,0 +1,5 @@
+[hosts.cloud]
+type = "deb"
+
+[package.reqtrace]
+hosts = ["cloud"]

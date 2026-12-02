@@ -1,6 +1,6 @@
 [package]
 name = "reqtrace"
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 
 [dependencies]
@@ -30,4 +30,18 @@ mcp = ["server"]
 rust = ["dep:syn", "dep:proc-macro2", "dep:quote"]
 python = []
 typescript = []
+
+[package.metadata.packman]
+maintainer = "Klemen Zagar <kzagar@gmail.com>"
+section = "devel"
+types = ["deb"]
+
+[[package.metadata.packman.package]]
+name = "reqtrace"
+description = "Requirements traceability tool"
+types = ["deb"]
+architectures = ["amd64"]
+files = [
+    { src = "target/x86_64-unknown-linux-gnu/release/reqtrace", dst = "/usr/bin/reqtrace", mode = "0755" },
+]
 
