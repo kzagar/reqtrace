@@ -10,33 +10,8 @@ permissions:
   contents: write
 
 jobs:
-  generate-profanities:
-    name: Generate Scrambled Profanities
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-
-      - name: Generate scrambled profanities list
-        run: |
-          mkdir -p static dist
-          python3 scripts/generate_scrambled_profanities.py static/scrambled_profanities.txt
-          cp static/scrambled_profanities.txt dist/scrambled_profanities.txt
-
-      - name: Upload scrambled profanities artifact
-        uses: actions/upload-artifact@v6
-        with:
-          name: scrambled-profanities
-          path: dist/scrambled_profanities.txt
-
   build:
-    name: Build (${{ matrix.target }})
-    needs: generate-profanities
+    name: Build & Release (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -57,11 +32,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
-      - name: Download generated profanities
-        uses: actions/download-artifact@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
-          name: scrambled-profanities
-          path: static
+          python-version: '3.12'
+
+      - name: Generate scrambled profanities list
+        run: |
+          mkdir -p static dist
+          python3 scripts/generate_scrambled_profanities.py static/scrambled_profanities.txt
+          cp static/scrambled_profanities.txt dist/scrambled_profanities.txt
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -83,12 +63,16 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: packman build --force
 
-      - name: Upload DEB package
-        if: matrix.os == 'ubuntu-latest'
-        uses: actions/upload-artifact@v6
+      - name: Deploy DEB to aesir.hopto.org
+        if: matrix.os == 'ubuntu-latest' && (startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch')
+        uses: kzagar/packman/.github/actions/deploy-packages@main
         with:
-          name: reqtrace-packages
-          path: build/*
+          packages_dir: build
+          deploy_host: ${{ vars.DEPLOY_HOST }}
+          deploy_port: ${{ vars.DEPLOY_PORT }}
+          deploy_user: ${{ vars.DEPLOY_USER }}
+          deploy_prefix: ${{ vars.DEPLOY_PREFIX }}
+          ssh_private_key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Prepare assets (Linux)
         if: matrix.os == 'ubuntu-latest'
@@ -105,48 +89,9 @@ jobs:
           Copy-Item target/${{ matrix.target }}/release/${{ matrix.bin_name }} dist/${{ matrix.asset_name }}
           Compress-Archive -Path target/${{ matrix.target }}/release/${{ matrix.bin_name }} -DestinationPath dist/${{ matrix.archive_name }}
 
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v6
-        with:
-          name: assets-${{ matrix.target }}
-          path: dist/*
-
-  release:
-    name: Publish GitHub Release
-    needs: [generate-profanities, build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v5
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v6
-        with:
-          path: dist
-          merge-multiple: true
-
-      - name: Create GitHub Release
+      - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
         with:
           files: dist/*
           generate_release_notes: true
-
-  deploy:
-    name: Deploy DEB to aesir.hopto.org
-    needs: [build, release]
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-    permissions:
-      contents: write
-    steps:
-      - name: Release and Deploy
-        uses: kzagar/packman/.github/actions/release-deploy-packages@main
-        with:
-          package_artifact_name: reqtrace-packages
-          deploy_host: ${{ vars.DEPLOY_HOST }}
-          deploy_port: ${{ vars.DEPLOY_PORT }}
-          deploy_user: ${{ vars.DEPLOY_USER }}
-          deploy_prefix: ${{ vars.DEPLOY_PREFIX }}
-          ssh_private_key: ${{ secrets.SSH_PRIVATE_KEY }}
-
