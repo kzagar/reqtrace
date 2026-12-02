@@ -38,6 +38,7 @@ jobs:
           python-version: '3.12'
 
       - name: Generate scrambled profanities list
+        shell: bash
         run: |
           mkdir -p static dist
           python3 scripts/generate_scrambled_profanities.py static/scrambled_profanities.txt
