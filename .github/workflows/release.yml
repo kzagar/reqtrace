@@ -140,8 +140,15 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout packman action
+        uses: actions/checkout@v5
+        with:
+          repository: kzagar/packman
+          token: ${{ secrets.GH_PAT }}
+          path: .packman-action
+
       - name: Release and Deploy
-        uses: kzagar/packman/.github/actions/release-deploy-packages@main
+        uses: ./.packman-action/.github/actions/release-deploy-packages
         with:
           package_artifact_name: reqtrace-packages
           deploy_host: ${{ vars.DEPLOY_HOST }}
